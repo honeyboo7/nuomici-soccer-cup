@@ -49,6 +49,69 @@ function drawCrowd(ctx, world, now, top) {
   }
 }
 
+/** Cute fake-sponsor boards along the bottom edge of the pitch, drawn under
+ * the players so nobody is ever hidden behind one. */
+function drawBoards(ctx) {
+  const sponsors = ['NUOMICI COLA', 'CATNIP ENERGY', 'MOCHI SPORTS', 'WOOF PAWS CLUB', 'PINK PAWS', 'NUOMICI CUP'];
+  const colours = ['#ffd166', '#ff9ec7', '#7dd8ff', '#a8e6a1', '#ffb3d9', '#ffe9a8'];
+  const y = PITCH.y + PITCH.height - 18;
+  const h = 18;
+  const w = PITCH.width / sponsors.length;
+  ctx.font = 'bold 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  sponsors.forEach((name, i) => {
+    ctx.fillStyle = colours[i % colours.length];
+    ctx.fillRect(PITCH.x + w * i + 1, y, w - 2, h);
+    ctx.fillStyle = '#171226';
+    ctx.fillText(name, PITCH.x + w * i + w / 2, y + 13);
+  });
+  ctx.textAlign = 'left';
+}
+
+/** Mini pitch radar, bottom-left corner, drawn under the players. Pink dots
+ * are cats, blue dots are dogs, yellow is the ball, white ring is the player
+ * you control. */
+function drawMinimap(ctx, world) {
+  const x = PITCH.x + 8;
+  const y = PITCH.y + PITCH.height - 116;
+  const w = 140;
+  const h = 92;
+  ctx.fillStyle = 'rgba(23,18,38,0.72)';
+  roundRect(ctx, x, y, w, h, 8);
+  ctx.fill();
+  ctx.fillStyle = '#4da34d';
+  ctx.fillRect(x + 6, y + 6, w - 12, h - 12);
+  ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(x + 6, y + 6, w - 12, h - 12);
+  ctx.beginPath();
+  ctx.moveTo(x + w / 2, y + 6);
+  ctx.lineTo(x + w / 2, y + h - 6);
+  ctx.stroke();
+  const sx = (w - 12) / PITCH.width;
+  const sy = (h - 12) / PITCH.height;
+  const px = (v) => x + 6 + (v - PITCH.x) * sx;
+  const py = (v) => y + 6 + (v - PITCH.y) * sy;
+  for (const p of world.players) {
+    ctx.fillStyle = p.team === 'cats' ? '#ff9ec7' : '#7dd8ff';
+    ctx.beginPath();
+    ctx.arc(px(p.x), py(p.y), 3, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const controlled = world.phase === PHASE.PLAY ? controlledPlayer(world) : null;
+  if (controlled) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(px(controlled.x), py(controlled.y), 5.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#ffcf3f';
+  ctx.beginPath();
+  ctx.arc(px(world.ball.x), py(world.ball.y), 3.5, 0, Math.PI * 2);
+  ctx.fill();
+}
+
 function drawPitch(ctx) {
   const { x, y, width, height } = PITCH;
   for (let i = 0; i < 10; i += 1) {
@@ -188,22 +251,29 @@ function drawCarrierTag(ctx, world) {
   if (world.phase === PHASE.RESULT) return;
   const b = world.ball;
   // Tag the carrier — and, while the ball is in flight, the player the ball
-  // is travelling to or from, so the names stay visible in the action shots.
-  const carrier = b.owner
-    || b.passTo
-    || ((!b.owner && b.shotBy && (Math.abs(b.vx) + Math.abs(b.vy)) > 200) ? b.shotBy : null);
-  if (!carrier) return;
-  const label = `${carrier.name} #${carrier.number}`;
-  ctx.font = 'bold 13px system-ui, sans-serif';
-  const w = ctx.measureText(label).width + 16;
-  const x = carrier.x - w / 2;
-  const y = carrier.y - 62;
-  ctx.fillStyle = 'rgba(23,18,38,0.85)';
-  roundRect(ctx, x, y, w, 22, 11);
-  ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.textAlign = 'center';
-  ctx.fillText(label, carrier.x, y + 16);
+  // is travelling to or from, so the names stay visible in the action shots
+  // and a pass reads as a two-player move.
+  const tags = [];
+  if (b.owner) tags.push(b.owner);
+  else {
+    if (b.passTo) tags.push(b.passTo);
+    if (b.lastPasser && b.lastPasser !== b.passTo) tags.push(b.lastPasser);
+    if (!b.passTo && b.shotBy && (Math.abs(b.vx) + Math.abs(b.vy)) > 200) tags.push(b.shotBy);
+  }
+  for (const carrier of tags) {
+    const label = `${carrier.name} #${carrier.number}`;
+    ctx.font = 'bold 13px system-ui, sans-serif';
+    const w = ctx.measureText(label).width + 16;
+    const x = carrier.x - w / 2;
+    const y = carrier.y - 62;
+    ctx.fillStyle = 'rgba(23,18,38,0.85)';
+    roundRect(ctx, x, y, w, 22, 11);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, carrier.x, y + 16);
+  }
+  ctx.textAlign = 'left';
 }
 
 function drawBall(ctx, world, now) {
@@ -372,6 +442,15 @@ function drawCommentary(ctx, world) {
   ctx.font = 'italic 16px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(commentaryLine(world), FIELD.width / 2, 712);
+  // Real match numbers tucked into the bar's sides, so every frame reads as
+  // a match in progress without crowding the pitch.
+  ctx.fillStyle = '#b8a8cc';
+  ctx.font = '13px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(`PASSES ${world.passes.cats} - ${world.passes.dogs} · SHOTS ${world.shots.cats} - ${world.shots.dogs}`, 24, 712);
+  ctx.textAlign = 'right';
+  ctx.fillText(`SAVES ${world.saves.cats} - ${world.saves.dogs}`, FIELD.width - 24, 712);
+  ctx.textAlign = 'left';
 }
 
 /** A big mechanism title card, top-left under the scoreboard (staged play
@@ -491,7 +570,7 @@ function drawResultCard(ctx, world) {
   const cardX = 280;
   const cardY = 118;
   const cardW = 720;
-  const cardH = 500;
+  const cardH = 540;
   const cx = cardX + cardW / 2;
   ctx.fillStyle = '#ffffff';
   roundRect(ctx, cardX, cardY, cardW, cardH, 18);
@@ -580,6 +659,17 @@ function drawResultCard(ctx, world) {
   ctx.font = '14px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText('SHOT MAP · gold ring = goal', mapX + mapW / 2, mapY + mapH + 20);
+  // Goal scorers, from the real goal events of this match, so the card tells
+  // the whole game, not just the final score.
+  if (world.goalEvents && world.goalEvents.length > 0) {
+    const list = world.goalEvents.map((g) => `${g.name} #${g.number} ${g.at}s`).join('  ·  ');
+    ctx.fillStyle = '#7a6a8a';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    ctx.fillText('GOAL SCORERS', cx, cardY + cardH - 96);
+    ctx.fillStyle = '#171226';
+    ctx.font = '16px system-ui, sans-serif';
+    ctx.fillText(list, cx, cardY + cardH - 72);
+  }
   // Cup framing, bottom of the card.
   ctx.fillStyle = '#171226';
   ctx.font = 'bold 19px system-ui, sans-serif';
@@ -609,6 +699,8 @@ export function render(ctx, world, now) {
   }
   drawCrowd(ctx, world, now, true);
   drawPitch(ctx);
+  drawBoards(ctx);
+  drawMinimap(ctx, world);
   drawGoal(ctx, 0);
   drawGoal(ctx, 1);
   const controlled = world.phase === PHASE.PLAY ? controlledPlayer(world) : null;

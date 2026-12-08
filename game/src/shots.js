@@ -51,6 +51,7 @@ export function stageShot(name, world) {
     w.elapsed = 73;
     w.score = { cats: 2, dogs: 1 };
     w.shots = { cats: 6, dogs: 4 };
+    w.saves = { cats: 2, dogs: 3 };
     w.passes = { cats: 14, dogs: 11 };
     const mimi = findPlayer(w, 'cats', 'FW');
     mimi.x = 905;
@@ -86,6 +87,7 @@ export function stageShot(name, world) {
     w.elapsed = 25;
     w.score = { cats: 1, dogs: 1 };
     w.shots = { cats: 3, dogs: 2 };
+    w.saves = { cats: 1, dogs: 2 };
     w.passes = { cats: 9, dogs: 7 };
     const nuo = findPlayer(w, 'cats', 'MF');
     nuo.x = 600;

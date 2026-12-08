@@ -84,6 +84,7 @@ export function createWorld(seed = 1) {
     saves: { cats: 0, dogs: 0 },
     possession: { cats: 0, dogs: 0 },
     tackles: { cats: 0, dogs: 0 },
+    goalEvents: [],
     shotSpots: [],
     lastShot: null,
     lastGoalElapsed: 0,
@@ -105,10 +106,16 @@ export function createWorld(seed = 1) {
 }
 
 export function resetPositions(world, kickoffTeam) {
+  // A kickoff reset re-deals the players, but a player's match numbers are
+  // theirs for the whole match: carry goals, assists and shots across.
+  const kept = new Map(world.players.map((p) => [`${p.team}:${p.role}`, { goals: p.goals, assists: p.assists, shots: p.shots }]));
   world.players = [];
   for (const teamKey of ['cats', 'dogs']) {
     formationSpots(teamKey).forEach((spot, index) => {
-      world.players.push(makePlayer(teamKey, index, spot));
+      const p = makePlayer(teamKey, index, spot);
+      const k = kept.get(`${teamKey}:${spot.role}`);
+      if (k) { p.goals = k.goals; p.assists = k.assists; p.shots = k.shots; }
+      world.players.push(p);
     });
   }
   // The kicking-off forward stands on the ball at the centre spot.
@@ -311,10 +318,12 @@ function onGoal(world, teamKey) {
   if (scorer && scorer.team === teamKey) {
     scorer.goals += 1;
     world.lastScorer = scorer;
+    let assistName = null;
     if (world.ball.passTo === scorer || (world.ball.lastPasser && world.ball.lastPasser.team === teamKey)) {
       const assister = world.ball.lastPasser;
-      if (assister && assister !== scorer) { assister.assists += 1; world.lastAssister = assister; }
+      if (assister && assister !== scorer) { assister.assists += 1; world.lastAssister = assister; assistName = `${assister.name} #${assister.number}`; }
     }
+    world.goalEvents.push({ name: scorer.name, number: scorer.number, team: teamKey, at: Math.floor(world.lastGoalElapsed), assist: assistName });
   }
   world.goalTeam = teamKey;
   world.phase = PHASE.GOAL;

@@ -8,6 +8,13 @@ export const STEP = 1 / 60;
 
 /** A full match lasts two minutes; first to three goals ends it early. */
 export const MATCH_SECONDS = 120;
+export const MATCH_LABEL = '5v5 · FIRST TO 3';
+/** The mechanisms the entry is built around, named the way the screenshots
+ * name them, so the source outline and the pictures tell the same story:
+ * throughBall (lead pass), risingShot (lifted shot), goalkeeperSave (GK
+ * smothers a live shot), cupSemiFinal (Nuomici Cup semi-final), matchStats
+ * (shots, on target, passes, saves, possession, goal scorers). */
+export const MECHANISMS = ['throughBall', 'risingShot', 'goalkeeperSave', 'cupSemiFinal', 'matchStats'];
 export const WIN_GOALS = 3;
 
 /** The pitch sits below the scoreboard strip and the crowd stands. */

@@ -185,7 +185,13 @@ function drawPlayer(ctx, p, isControlled, now) {
 /** A small name tag over the ball carrier, so the screenshot reader knows who
  * has it: "MIMI #9", not an anonymous pink dot. */
 function drawCarrierTag(ctx, world) {
-  const carrier = world.ball.owner;
+  if (world.phase === PHASE.RESULT) return;
+  const b = world.ball;
+  // Tag the carrier — and, while the ball is in flight, the player the ball
+  // is travelling to or from, so the names stay visible in the action shots.
+  const carrier = b.owner
+    || b.passTo
+    || ((!b.owner && b.shotBy && (Math.abs(b.vx) + Math.abs(b.vy)) > 200) ? b.shotBy : null);
   if (!carrier) return;
   const label = `${carrier.name} #${carrier.number}`;
   ctx.font = 'bold 13px system-ui, sans-serif';
@@ -391,25 +397,25 @@ function drawTitleCard(ctx, world) {
 function drawPosterCard(ctx, world) {
   if (!world.posterCard) return;
   ctx.fillStyle = 'rgba(23,18,38,0.88)';
-  roundRect(ctx, 24, 100, 470, 150, 12);
+  roundRect(ctx, 24, 100, 400, 126, 12);
   ctx.fill();
   ctx.fillStyle = PALETTE.banner;
-  ctx.font = 'bold 38px system-ui, sans-serif';
+  ctx.font = 'bold 32px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('NUOMICI CUP', 44, 142);
+  ctx.fillText('NUOMICI CUP', 44, 136);
   ctx.fillStyle = '#ffffff';
-  ctx.font = '17px system-ui, sans-serif';
-  ctx.fillText('5v5 ARCADE FOOTBALL · FIRST TO 3', 44, 172);
   ctx.font = '15px system-ui, sans-serif';
+  ctx.fillText('5v5 ARCADE FOOTBALL · FIRST TO 3', 44, 164);
+  ctx.font = '14px system-ui, sans-serif';
   const modes = ['QUICK MATCH', 'SEMI-FINAL', 'FINAL'];
   let mx = 44;
   for (const mode of modes) {
     const w = ctx.measureText(mode).width + 20;
     ctx.fillStyle = mode === 'SEMI-FINAL' ? '#ff9ec7' : 'rgba(255,255,255,0.16)';
-    roundRect(ctx, mx, 196, w, 32, 16);
+    roundRect(ctx, mx, 184, w, 30, 15);
     ctx.fill();
     ctx.fillStyle = mode === 'SEMI-FINAL' ? '#171226' : '#ffffff';
-    ctx.fillText(mode, mx + 10, 218);
+    ctx.fillText(mode, mx + 10, 204);
     mx += w + 10;
   }
 }
@@ -431,6 +437,15 @@ function drawOverlay(ctx, world, now) {
   } else if (world.phase === PHASE.GOAL) {
     ctx.fillStyle = 'rgba(23,18,38,0.35)';
     ctx.fillRect(0, 84, FIELD.width, 632);
+    // Confetti first, then the text on top, so no letter gets covered.
+    for (const c of world.confetti) {
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(c.spin);
+      ctx.fillStyle = c.colour;
+      ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
+      ctx.restore();
+    }
     ctx.fillStyle = PALETTE.banner;
     ctx.font = 'bold 72px system-ui, sans-serif';
     const scorer = world.lastScorer;
@@ -439,21 +454,13 @@ function drawOverlay(ctx, world, now) {
       ctx.fillStyle = '#ffffff';
       ctx.font = '24px system-ui, sans-serif';
       const assist = world.lastAssister ? ` (assist ${world.lastAssister.name} #${world.lastAssister.number})` : '';
-      const when = `${Math.floor(world.lastGoalElapsed)}"`;
+      const when = `${Math.floor(world.lastGoalElapsed)}s`;
       ctx.fillText(`${scorer.name} #${scorer.number} ${when}${assist}`, FIELD.width / 2, 375);
       if (world.lastShot && world.lastShot.by === scorer) {
         ctx.font = 'bold 22px system-ui, sans-serif';
         ctx.fillStyle = PALETTE.banner;
         ctx.fillText(`${world.lastShot.kmh} km/h`, FIELD.width / 2, 410);
       }
-    }
-    for (const c of world.confetti) {
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.rotate(c.spin);
-      ctx.fillStyle = c.colour;
-      ctx.fillRect(-c.size / 2, -c.size / 4, c.size, c.size / 2);
-      ctx.restore();
     }
   } else if (world.phase === PHASE.FULL_TIME) {
     ctx.fillStyle = 'rgba(23,18,38,0.6)';
@@ -482,9 +489,9 @@ function drawOverlay(ctx, world, now) {
  * = goals + saves, passes), never invented. */
 function drawResultCard(ctx, world) {
   const cardX = 280;
-  const cardY = 128;
+  const cardY = 118;
   const cardW = 720;
-  const cardH = 460;
+  const cardH = 500;
   const cx = cardX + cardW / 2;
   ctx.fillStyle = '#ffffff';
   roundRect(ctx, cardX, cardY, cardW, cardH, 18);
@@ -501,13 +508,16 @@ function drawResultCard(ctx, world) {
   ctx.fillStyle = world.winner ? '#e56aa5' : '#7a6a8a';
   ctx.font = 'bold 24px system-ui, sans-serif';
   ctx.fillText(world.winner ? `${TEAMS[world.winner].name.toUpperCase()} WIN!` : 'DRAW!', cx, cardY + 160);
-  // Stats table, left half: shots, on target (goals + saves), passes.
+  // Stats table, left half: every row is a real tracked number.
   const onTarget = (team) => world.score[team] + world.saves[team];
+  const possTotal = world.possession.cats + world.possession.dogs;
+  const possPct = (team) => possTotal > 0 ? Math.round((world.possession[team] / possTotal) * 100) : 50;
   const rows = [
     ['SHOTS', world.shots.cats, world.shots.dogs],
     ['ON TARGET', onTarget('cats'), onTarget('dogs')],
     ['PASSES', world.passes.cats, world.passes.dogs],
     ['SAVES', world.saves.cats, world.saves.dogs],
+    ['POSSESSION', `${possPct('cats')}%`, `${possPct('dogs')}%`],
   ];
   const tx = cardX + 40;
   const tableTop = cardY + 190;
@@ -526,12 +536,12 @@ function drawResultCard(ctx, world) {
   if (best) {
     ctx.fillStyle = '#171226';
     ctx.font = 'bold 17px system-ui, sans-serif';
-    ctx.fillText(`PLAYER OF THE MATCH`, tx, tableTop + 4 * 32 + 14);
+    ctx.fillText(`PLAYER OF THE MATCH`, tx, tableTop + 5 * 32 + 14);
     ctx.font = '17px system-ui, sans-serif';
     ctx.fillStyle = '#e56aa5';
     const g = `${best.goals} goal${best.goals === 1 ? '' : 's'}`;
     const a = `${best.assists} assist${best.assists === 1 ? '' : 's'}`;
-    ctx.fillText(`${best.name} #${best.number} · ${g} ${a}`, tx, tableTop + 4 * 32 + 40);
+    ctx.fillText(`${best.name} #${best.number} · ${g} ${a}`, tx, tableTop + 5 * 32 + 40);
   }
   // Shot map, right half: where each shot was taken from, gold ring = goal.
   const mapX = cardX + 400;

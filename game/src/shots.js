@@ -82,8 +82,8 @@ export function stageShot(name, world) {
     const w = createWorld(world.seed);
     w.phase = PHASE.PLAY;
     w.phaseTime = 0;
-    w.clock = 65;
-    w.elapsed = 55;
+    w.clock = 95;
+    w.elapsed = 25;
     w.score = { cats: 1, dogs: 1 };
     w.shots = { cats: 3, dogs: 2 };
     w.passes = { cats: 9, dogs: 7 };

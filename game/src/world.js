@@ -82,6 +82,8 @@ export function createWorld(seed = 1) {
     shots: { cats: 0, dogs: 0 },
     passes: { cats: 0, dogs: 0 },
     saves: { cats: 0, dogs: 0 },
+    possession: { cats: 0, dogs: 0 },
+    tackles: { cats: 0, dogs: 0 },
     shotSpots: [],
     lastShot: null,
     lastGoalElapsed: 0,
@@ -292,6 +294,7 @@ function trySteal(world, dt) {
         world.ball.owner = p;
         world.ball.lastTouch = p;
         world.ball.trail = [];
+        world.tackles[p.team] += 1;
       }
     } else {
       p.stealHold = Math.max(0, p.stealHold - dt * 2);
@@ -392,6 +395,7 @@ export function stepWorld(world, dt, control, decide) {
 
   world.clock = Math.max(0, world.clock - dt);
   world.elapsed = MATCH_SECONDS - world.clock;
+  if (world.ball.owner) world.possession[world.ball.owner.team] += dt;
   const controlled = controlledPlayer(world);
   const moves = decide(world, controlled);
 

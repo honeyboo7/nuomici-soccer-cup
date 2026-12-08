@@ -250,16 +250,16 @@ function drawPlayer(ctx, p, isControlled, now) {
 function drawCarrierTag(ctx, world) {
   if (world.phase === PHASE.RESULT) return;
   const b = world.ball;
-  // Tag the carrier — and, while the ball is in flight, the player the ball
-  // is travelling to or from, so the names stay visible in the action shots
-  // and a pass reads as a two-player move.
+  // Tag the carrier — and, while a pass is in flight, the player the ball is
+  // travelling to and the player it came from, so a pass reads as a
+  // two-player move. On a shot only the shooter is tagged, so the goal
+  // moment keeps its focus on the scorer.
   const tags = [];
   if (b.owner) tags.push(b.owner);
-  else {
-    if (b.passTo) tags.push(b.passTo);
+  else if (b.passTo) {
+    tags.push(b.passTo);
     if (b.lastPasser && b.lastPasser !== b.passTo) tags.push(b.lastPasser);
-    if (!b.passTo && b.shotBy && (Math.abs(b.vx) + Math.abs(b.vy)) > 200) tags.push(b.shotBy);
-  }
+  } else if (b.shotBy && (Math.abs(b.vx) + Math.abs(b.vy)) > 200) tags.push(b.shotBy);
   for (const carrier of tags) {
     const label = `${carrier.name} #${carrier.number}`;
     ctx.font = 'bold 13px system-ui, sans-serif';

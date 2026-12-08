@@ -171,7 +171,7 @@ function drawPlayer(ctx, p, isControlled, now) {
   ctx.fillStyle = team.dark;
   ctx.font = 'bold 11px system-ui, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(String(p.index + 1), x, y + 26);
+  ctx.fillText(String(p.number), x, y + 26);
   if (isControlled && p.stamina < 99) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)';
     roundRect(ctx, x - 18, y + 30, 36, 5, 2);
@@ -182,10 +182,43 @@ function drawPlayer(ctx, p, isControlled, now) {
   }
 }
 
+/** A small name tag over the ball carrier, so the screenshot reader knows who
+ * has it: "MIMI #9", not an anonymous pink dot. */
+function drawCarrierTag(ctx, world) {
+  const carrier = world.ball.owner;
+  if (!carrier) return;
+  const label = `${carrier.name} #${carrier.number}`;
+  ctx.font = 'bold 13px system-ui, sans-serif';
+  const w = ctx.measureText(label).width + 16;
+  const x = carrier.x - w / 2;
+  const y = carrier.y - 62;
+  ctx.fillStyle = 'rgba(23,18,38,0.85)';
+  roundRect(ctx, x, y, w, 22, 11);
+  ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.textAlign = 'center';
+  ctx.fillText(label, carrier.x, y + 16);
+}
+
 function drawBall(ctx, world, now) {
   const b = world.ball;
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
-  ctx.lineWidth = 3;
+  const speed = Math.hypot(b.vx, b.vy);
+  const inFlight = !b.owner && speed > 200;
+  // A pass in flight gets a dashed line to its receiver; a shot gets a thick
+  // yellow trajectory with an arrowhead, so the frame reads as motion.
+  if (inFlight && b.passTo) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.setLineDash([8, 7]);
+    ctx.beginPath();
+    ctx.moveTo(b.x, b.y - (b.z || 0));
+    ctx.lineTo(b.passTo.x, b.passTo.y);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.strokeStyle = inFlight ? 'rgba(255,210,63,0.95)' : 'rgba(255,255,255,0.35)';
+  ctx.lineWidth = inFlight ? 5 : 3;
   ctx.beginPath();
   for (let i = 0; i < b.trail.length; i += 1) {
     const t = b.trail[i];
@@ -193,6 +226,18 @@ function drawBall(ctx, world, now) {
     else ctx.lineTo(t.x, t.y);
   }
   ctx.stroke();
+  if (inFlight) {
+    const a = Math.atan2(b.vy, b.vx);
+    const tipX = b.x;
+    const tipY = b.y - (b.z || 0);
+    ctx.fillStyle = '#ffd23f';
+    ctx.beginPath();
+    ctx.moveTo(tipX + Math.cos(a) * 16, tipY + Math.sin(a) * 16);
+    ctx.lineTo(tipX + Math.cos(a + 2.6) * 13, tipY + Math.sin(a + 2.6) * 13);
+    ctx.lineTo(tipX + Math.cos(a - 2.6) * 13, tipY + Math.sin(a - 2.6) * 13);
+    ctx.closePath();
+    ctx.fill();
+  }
   const groundY = b.y;
   const lift = b.z || 0;
   const shadowScale = Math.max(0.4, 1 - lift / 220);
@@ -233,10 +278,10 @@ function drawScoreboard(ctx, world) {
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.boardText;
   ctx.font = 'bold 26px ' + 'system-ui, sans-serif';
-  ctx.fillText('糯米糍杯', 24, 38);
+  ctx.fillText('NUOMICI CUP', 24, 38);
   ctx.font = '15px system-ui, sans-serif';
   ctx.fillStyle = PALETTE.muted;
-  ctx.fillText('NUOMICI CUP · 5v5 · 先到 3 球', 24, 64);
+  ctx.fillText('NUOMICI CUP · 5v5 · FIRST TO 3', 24, 64);
   const cx = FIELD.width / 2;
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ff9ec7';
@@ -246,19 +291,19 @@ function drawScoreboard(ctx, world) {
   ctx.font = 'bold 34px system-ui, sans-serif';
   ctx.fillText(`${TEAMS.cats.name} ${world.score.cats}  -  ${world.score.dogs} ${TEAMS.dogs.name}`, cx, 42);
   ctx.font = 'bold 20px system-ui, sans-serif';
-  const clock = world.phase === PHASE.RESULT ? '终场' : fmtClock(world.clock);
+  const clock = world.phase === PHASE.RESULT ? 'FULL TIME' : fmtClock(world.clock);
   ctx.fillText(`⏱ ${clock}`, cx, 66);
   ctx.textAlign = 'right';
   ctx.fillStyle = PALETTE.boardText;
   ctx.font = '16px system-ui, sans-serif';
-  ctx.fillText(`射门  猫 ${world.shots.cats} · 狗 ${world.shots.dogs}`, FIELD.width - 24, 38);
+  ctx.fillText(`SHOTS · CATS ${world.shots.cats} · DOGS ${world.shots.dogs}`, FIELD.width - 24, 38);
   ctx.fillStyle = PALETTE.muted;
-  ctx.fillText(world.phase === PHASE.PLAY ? 'WASD 移动 · X 传球 · Z 射门 · Shift 冲刺' : '按 R 再踢一场 · M 静音', FIELD.width - 24, 64);
+  ctx.fillText(world.phase === PHASE.PLAY ? 'WASD move · X pass · Z shoot · Shift sprint' : 'Press R for rematch · M mute', FIELD.width - 24, 64);
 }
 
 function drawGhost(ctx, world, now) {
   const x = 1085;
-  const y = 690 + Math.sin(now * 2) * 3;
+  const y = 676 + Math.sin(now * 2) * 3;
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
   ctx.beginPath();
   ctx.arc(x, y - 14, 13, Math.PI, 0);
@@ -281,13 +326,92 @@ function drawGhost(ctx, world, now) {
   ctx.lineTo(x + 26, y - 26);
   ctx.stroke();
   ctx.fillStyle = '#fff3c4';
-  ctx.fillRect(x + 14, y - 44, 62, 20);
+  ctx.fillRect(x - 6, y - 44, 96, 20);
   ctx.strokeStyle = '#8a6d3b';
-  ctx.strokeRect(x + 14, y - 44, 62, 20);
+  ctx.strokeRect(x - 6, y - 44, 96, 20);
   ctx.fillStyle = '#8a4b2a';
   ctx.font = 'bold 12px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('糯米糍加油', x + 18, y - 30);
+  ctx.fillText('GO NUOMICI!', x - 2, y - 30);
+}
+
+/** One line of English commentary along the bottom of the frame, the way the
+ * top samples do it: the staged scenes set world.commentary; live play derives
+ * one from who has the ball. */
+function commentaryLine(world) {
+  if (world.commentary) return world.commentary;
+  const b = world.ball;
+  if (world.phase === PHASE.RESULT) {
+    const w = world.winner ? TEAMS[world.winner].name : null;
+    return w
+      ? `${w} win the Semi-Final ${world.score.cats}-${world.score.dogs} — Next: FINAL`
+      : `A ${world.score.cats}-${world.score.dogs} draw — the Cup goes to a replay!`;
+  }
+  if (world.phase === PHASE.GOAL && world.lastScorer) {
+    const s = world.lastScorer;
+    const assist = world.lastAssister ? ` (assist ${world.lastAssister.name} #${world.lastAssister.number})` : '';
+    return `GOAL! ${s.name} #${s.number}${assist} — ${TEAMS[s.team].name} lead ${world.score.cats}-${world.score.dogs}!`;
+  }
+  if (!b.owner && Math.hypot(b.vx, b.vy) > 300 && world.lastShot) {
+    return `Shot! ${world.lastShot.by.name} #${world.lastShot.by.number} lets fly — ${world.lastShot.kmh} km/h!`;
+  }
+  if (b.owner) return `${b.owner.name} #${b.owner.number} on the ball — the Cup is on the line!`;
+  return 'Nuomici Cup Semi-Final — first to 3 takes the Cup!';
+}
+
+function drawCommentary(ctx, world) {
+  ctx.fillStyle = 'rgba(23,18,38,0.82)';
+  ctx.fillRect(0, 692, FIELD.width, 28);
+  ctx.fillStyle = '#ffe9a8';
+  ctx.font = 'italic 16px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(commentaryLine(world), FIELD.width / 2, 712);
+}
+
+/** A big mechanism title card, top-left under the scoreboard (staged play
+ * scene only): "THROUGH BALL!" plus one line of how it works. */
+function drawTitleCard(ctx, world) {
+  const card = world.titleCard;
+  if (!card) return;
+  ctx.fillStyle = 'rgba(23,18,38,0.88)';
+  roundRect(ctx, 24, 100, 430, 96, 12);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.banner;
+  ctx.font = 'bold 40px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText(card.title, 44, 146);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '17px system-ui, sans-serif';
+  ctx.fillText(card.sub, 44, 178);
+}
+
+/** The cover's poster card (staged cover scene only): the cup name, the arcade
+ * format as a selling point, and three mode buttons — the mechanism and the
+ * volume, welded onto the first frame. */
+function drawPosterCard(ctx, world) {
+  if (!world.posterCard) return;
+  ctx.fillStyle = 'rgba(23,18,38,0.88)';
+  roundRect(ctx, 24, 100, 470, 150, 12);
+  ctx.fill();
+  ctx.fillStyle = PALETTE.banner;
+  ctx.font = 'bold 38px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('NUOMICI CUP', 44, 142);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '17px system-ui, sans-serif';
+  ctx.fillText('5v5 ARCADE FOOTBALL · FIRST TO 3', 44, 172);
+  ctx.font = '15px system-ui, sans-serif';
+  const modes = ['QUICK MATCH', 'SEMI-FINAL', 'FINAL'];
+  let mx = 44;
+  for (const mode of modes) {
+    const w = ctx.measureText(mode).width + 20;
+    ctx.fillStyle = mode === 'SEMI-FINAL' ? '#ff9ec7' : 'rgba(255,255,255,0.16)';
+    roundRect(ctx, mx, 196, w, 32, 16);
+    ctx.fill();
+    ctx.fillStyle = mode === 'SEMI-FINAL' ? '#171226' : '#ffffff';
+    ctx.fillText(mode, mx + 10, 218);
+    mx += w + 10;
+  }
 }
 
 function drawOverlay(ctx, world, now) {
@@ -297,24 +421,31 @@ function drawOverlay(ctx, world, now) {
     ctx.fillRect(0, 84, FIELD.width, 632);
     ctx.fillStyle = PALETTE.banner;
     ctx.font = 'bold 54px system-ui, sans-serif';
-    ctx.fillText('糯米糍杯 · 开球！', FIELD.width / 2, 250);
+    ctx.fillText('NUOMICI CUP · KICKOFF!', FIELD.width / 2, 250);
     ctx.fillStyle = '#ffffff';
     ctx.font = '22px system-ui, sans-serif';
-    ctx.fillText('粉白猫队 vs 蓝灰狗队 —— 两分钟，先到 3 球', FIELD.width / 2, 295);
+    ctx.fillText('Pink cats vs blue-grey dogs — two minutes, first to 3', FIELD.width / 2, 295);
     ctx.font = '18px system-ui, sans-serif';
     ctx.fillStyle = PALETTE.muted;
-    ctx.fillText('WASD / 方向键移动 · X 传球 · Z 射门 · Shift 冲刺 · 鼠标点击也可指挥', FIELD.width / 2, 330);
+    ctx.fillText('WASD / arrows to move · X pass · Z shoot · Shift sprint · click to command', FIELD.width / 2, 330);
   } else if (world.phase === PHASE.GOAL) {
     ctx.fillStyle = 'rgba(23,18,38,0.35)';
     ctx.fillRect(0, 84, FIELD.width, 632);
     ctx.fillStyle = PALETTE.banner;
     ctx.font = 'bold 72px system-ui, sans-serif';
-    const name = TEAMS[world.goalTeam].name;
-    ctx.fillText(`GOAL! ${name}进球！`, FIELD.width / 2, 330);
-    if (world.lastScorer) {
+    const scorer = world.lastScorer;
+    ctx.fillText(`GOAL! ${scorer ? `${scorer.name} #${scorer.number}!` : ''}`, FIELD.width / 2, 330);
+    if (scorer) {
       ctx.fillStyle = '#ffffff';
       ctx.font = '24px system-ui, sans-serif';
-      ctx.fillText(`${world.lastScorer.name} 打进本场第 ${world.lastScorer.goals} 球`, FIELD.width / 2, 375);
+      const assist = world.lastAssister ? ` (assist ${world.lastAssister.name} #${world.lastAssister.number})` : '';
+      const when = `${Math.floor(world.lastGoalElapsed)}"`;
+      ctx.fillText(`${scorer.name} #${scorer.number} ${when}${assist}`, FIELD.width / 2, 375);
+      if (world.lastShot && world.lastShot.by === scorer) {
+        ctx.font = 'bold 22px system-ui, sans-serif';
+        ctx.fillStyle = PALETTE.banner;
+        ctx.fillText(`${world.lastShot.kmh} km/h`, FIELD.width / 2, 410);
+      }
     }
     for (const c of world.confetti) {
       ctx.save();
@@ -329,36 +460,123 @@ function drawOverlay(ctx, world, now) {
     ctx.fillRect(0, 84, FIELD.width, 632);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 48px system-ui, sans-serif';
-    ctx.fillText('终场哨响！', FIELD.width / 2, 350);
+    ctx.fillText('FULL TIME!', FIELD.width / 2, 350);
   } else if (world.phase === PHASE.RESULT) {
     ctx.fillStyle = 'rgba(23,18,38,0.72)';
     ctx.fillRect(0, 84, FIELD.width, 632);
-    ctx.fillStyle = '#ffffff';
-    roundRect(ctx, FIELD.width / 2 - 320, 180, 640, 340, 18);
-    ctx.fill();
-    ctx.fillStyle = '#171226';
-    ctx.font = 'bold 40px system-ui, sans-serif';
-    const title = world.winner ? `${TEAMS[world.winner].name}队赢了！` : '平局！加时再战？';
-    ctx.fillText(title, FIELD.width / 2, 245);
-    ctx.font = 'bold 56px system-ui, sans-serif';
-    ctx.fillText(`${world.score.cats}  -  ${world.score.dogs}`, FIELD.width / 2, 320);
-    const best = bestPlayer(world);
-    ctx.font = '22px system-ui, sans-serif';
-    ctx.fillText(`射门  猫 ${world.shots.cats} · 狗 ${world.shots.dogs}`, FIELD.width / 2, 365);
-    if (best) ctx.fillText(`最佳球员：${best.name}（${TEAMS[best.team].name}队，${best.goals} 球 ${best.assists} 助攻）`, FIELD.width / 2, 405);
-    ctx.font = '18px system-ui, sans-serif';
-    ctx.fillStyle = '#7a6a8a';
-    ctx.fillText('按 R 再踢一场', FIELD.width / 2, 465);
+    drawResultCard(ctx, world);
   }
   if (world.paused) {
     ctx.fillStyle = 'rgba(23,18,38,0.6)';
     ctx.fillRect(0, 84, FIELD.width, 632);
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 44px system-ui, sans-serif';
-    ctx.fillText('暂停', FIELD.width / 2, 350);
+    ctx.fillText('PAUSED', FIELD.width / 2, 350);
     ctx.font = '20px system-ui, sans-serif';
-    ctx.fillText('按 P 继续', FIELD.width / 2, 390);
+    ctx.fillText('Press P to continue', FIELD.width / 2, 390);
   }
+}
+
+/** The result card, rebuilt as a real stats table plus a shot map and the cup
+ * framing: every number is a stat the match actually tracked (shots, on target
+ * = goals + saves, passes), never invented. */
+function drawResultCard(ctx, world) {
+  const cardX = 280;
+  const cardY = 128;
+  const cardW = 720;
+  const cardH = 460;
+  const cx = cardX + cardW / 2;
+  ctx.fillStyle = '#ffffff';
+  roundRect(ctx, cardX, cardY, cardW, cardH, 18);
+  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#171226';
+  ctx.font = 'bold 20px system-ui, sans-serif';
+  ctx.fillText('NUOMICI CUP · SEMI-FINAL', cx, cardY + 34);
+  ctx.font = 'bold 54px system-ui, sans-serif';
+  ctx.fillText(`${world.score.cats}  -  ${world.score.dogs}`, cx, cardY + 96);
+  ctx.font = '17px system-ui, sans-serif';
+  ctx.fillStyle = '#7a6a8a';
+  ctx.fillText(`${TEAMS.cats.full} vs ${TEAMS.dogs.full}`, cx, cardY + 126);
+  ctx.fillStyle = world.winner ? '#e56aa5' : '#7a6a8a';
+  ctx.font = 'bold 24px system-ui, sans-serif';
+  ctx.fillText(world.winner ? `${TEAMS[world.winner].name.toUpperCase()} WIN!` : 'DRAW!', cx, cardY + 160);
+  // Stats table, left half: shots, on target (goals + saves), passes.
+  const onTarget = (team) => world.score[team] + world.saves[team];
+  const rows = [
+    ['SHOTS', world.shots.cats, world.shots.dogs],
+    ['ON TARGET', onTarget('cats'), onTarget('dogs')],
+    ['PASSES', world.passes.cats, world.passes.dogs],
+    ['SAVES', world.saves.cats, world.saves.dogs],
+  ];
+  const tx = cardX + 40;
+  const tableTop = cardY + 190;
+  ctx.font = 'bold 16px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  rows.forEach(([label, a, b], i) => {
+    const y = tableTop + i * 32;
+    ctx.fillStyle = '#7a6a8a';
+    ctx.fillText(label, tx, y);
+    ctx.fillStyle = '#171226';
+    ctx.textAlign = 'right';
+    ctx.fillText(`${a}  -  ${b}`, tx + 210, y);
+    ctx.textAlign = 'left';
+  });
+  const best = bestPlayer(world);
+  if (best) {
+    ctx.fillStyle = '#171226';
+    ctx.font = 'bold 17px system-ui, sans-serif';
+    ctx.fillText(`PLAYER OF THE MATCH`, tx, tableTop + 4 * 32 + 14);
+    ctx.font = '17px system-ui, sans-serif';
+    ctx.fillStyle = '#e56aa5';
+    const g = `${best.goals} goal${best.goals === 1 ? '' : 's'}`;
+    const a = `${best.assists} assist${best.assists === 1 ? '' : 's'}`;
+    ctx.fillText(`${best.name} #${best.number} · ${g} ${a}`, tx, tableTop + 4 * 32 + 40);
+  }
+  // Shot map, right half: where each shot was taken from, gold ring = goal.
+  const mapX = cardX + 400;
+  const mapY = tableTop - 14;
+  const mapW = 260;
+  const mapH = 150;
+  ctx.fillStyle = '#4da34d';
+  roundRect(ctx, mapX, mapY, mapW, mapH, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(mapX, mapY, mapW, mapH);
+  ctx.beginPath();
+  ctx.moveTo(mapX + mapW / 2, mapY);
+  ctx.lineTo(mapX + mapW / 2, mapY + mapH);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(mapX + mapW / 2, mapY + mapH / 2, 16, 0, Math.PI * 2);
+  ctx.stroke();
+  for (const s of world.shotSpots) {
+    const sx = mapX + ((s.x - PITCH.x) / PITCH.width) * mapW;
+    const sy = mapY + ((s.y - PITCH.y) / PITCH.height) * mapH;
+    ctx.fillStyle = s.team === 'cats' ? '#ff9ec7' : '#7fa8d9';
+    ctx.beginPath();
+    ctx.arc(sx, sy, s.scored ? 7 : 5, 0, Math.PI * 2);
+    ctx.fill();
+    if (s.scored) {
+      ctx.strokeStyle = '#ffd23f';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#7a6a8a';
+  ctx.font = '14px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('SHOT MAP · gold ring = goal', mapX + mapW / 2, mapY + mapH + 20);
+  // Cup framing, bottom of the card.
+  ctx.fillStyle = '#171226';
+  ctx.font = 'bold 19px system-ui, sans-serif';
+  ctx.fillText('NEXT: FINAL', cx, cardY + cardH - 44);
+  ctx.font = '16px system-ui, sans-serif';
+  ctx.fillStyle = '#7a6a8a';
+  ctx.fillText('Press R for rematch', cx, cardY + cardH - 18);
 }
 
 export function render(ctx, world, now) {
@@ -386,9 +604,13 @@ export function render(ctx, world, now) {
   const controlled = world.phase === PHASE.PLAY ? controlledPlayer(world) : null;
   const ordered = [...world.players].sort((a, b) => a.y - b.y);
   for (const p of ordered) drawPlayer(ctx, p, p === controlled, now);
+  drawCarrierTag(ctx, world);
   drawBall(ctx, world, now);
   drawCrowd(ctx, world, now, false);
   drawGhost(ctx, world, now);
   drawScoreboard(ctx, world);
+  drawTitleCard(ctx, world);
+  drawPosterCard(ctx, world);
   drawOverlay(ctx, world, now);
+  drawCommentary(ctx, world);
 }

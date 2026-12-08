@@ -40,22 +40,24 @@ export const PHASE = {
 
 export const TEAMS = {
   cats: {
-    name: '糯米糍',
-    short: '猫队',
+    name: 'Nuomici',
+    short: 'CATS',
+    full: 'NUOMICI FC',
     colour: '#ff9ec7',
     dark: '#e56aa5',
     trim: '#fff3f8',
     attack: 1,
-    kit: '粉',
+    kit: 'pink',
   },
   dogs: {
-    name: '汪汪',
-    short: '狗队',
+    name: 'Woof',
+    short: 'DOGS',
+    full: 'WOOF UNITED',
     colour: '#7fa8d9',
     dark: '#4f7fb8',
     trim: '#eef4fb',
     attack: -1,
-    kit: '蓝',
+    kit: 'blue',
   },
 };
 

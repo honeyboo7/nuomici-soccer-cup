@@ -28,9 +28,9 @@ function draw(nowSeconds) {
 }
 
 function announce() {
-  status.textContent = `糯米糍 ${world.score.cats} 比 ${world.score.dogs} 汪汪，`
-    + `第 ${world.phase === PHASE.RESULT ? '终场' : '进行中'}，`
-    + `控球的是 ${world.ball.owner ? world.ball.owner.name : '无'}`;
+  status.textContent = `Nuomici ${world.score.cats} vs Woof ${world.score.dogs}, `
+    + `${world.phase === PHASE.RESULT ? 'full time' : 'in play'}, `
+    + `ball with ${world.ball.owner ? `${world.ball.owner.name} #${world.ball.owner.number}` : 'no one'}`;
 }
 
 if (shotName) {

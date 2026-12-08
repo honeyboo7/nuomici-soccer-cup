@@ -8,10 +8,27 @@ import { sound } from './sound.js';
 export const EVENT_GOAL = 1;
 export const EVENT_OVER = 2;
 
+/** Shirt names and numbers: index order is GK, DF, DF, MF, FW. */
 const NAMES = {
-  cats: ['糯米', '小粉', '团团', '雪球', '咪咪'],
-  dogs: ['汪汪', '阿灰', '豆豆', '卷卷', '大黄'],
+  cats: [
+    { name: 'TANG', number: 1 },
+    { name: 'YUAN', number: 2 },
+    { name: 'TARO', number: 4 },
+    { name: 'NUO', number: 10 },
+    { name: 'MIMI', number: 9 },
+  ],
+  dogs: [
+    { name: 'WOOF', number: 1 },
+    { name: 'ASH', number: 3 },
+    { name: 'BEAN', number: 5 },
+    { name: 'ROLL', number: 8 },
+    { name: 'BRUNO', number: 9 },
+  ],
 };
+
+/** The pitch is 1140 units long; a five-a-side pitch is about 40 m, so a shot's
+ * speed in km/h is its unit speed divided by 28.5 units per metre, times 3.6. */
+const UNITS_PER_METRE = PITCH.width / 40;
 
 /** Formation spots, from a team's own goal outward: GK, DF, DF, MF, FW. */
 function formationSpots(teamKey) {
@@ -34,7 +51,8 @@ function makePlayer(teamKey, index, spot) {
   return {
     team: teamKey,
     index,
-    name: NAMES[teamKey][index],
+    name: NAMES[teamKey][index].name,
+    number: NAMES[teamKey][index].number,
     role: spot.role,
     x: spot.x,
     y: spot.y,
@@ -59,8 +77,14 @@ export function createWorld(seed = 1) {
     phase: PHASE.KICKOFF,
     phaseTime: 0,
     clock: MATCH_SECONDS,
+    elapsed: 0,
     score: { cats: 0, dogs: 0 },
     shots: { cats: 0, dogs: 0 },
+    passes: { cats: 0, dogs: 0 },
+    saves: { cats: 0, dogs: 0 },
+    shotSpots: [],
+    lastShot: null,
+    lastGoalElapsed: 0,
     players: [],
     ball: { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, owner: null, trail: [], lastTouch: null, kickGrace: 0 },
     lastScorer: null,
@@ -143,6 +167,7 @@ export function passBall(world, player, target) {
   const leadY = target.y + (target.vy || 0) * PASS.leadSeconds;
   kickBall(world, player, leadX, leadY, PASS.speed, 0);
   world.ball.passTo = target;
+  world.passes[player.team] += 1;
   sound.pass();
   return true;
 }
@@ -155,6 +180,9 @@ export function shootBall(world, player) {
   world.shots[player.team] += 1;
   player.shots += 1;
   world.ball.shotBy = player;
+  const kmh = Math.round((SHOT.speed / UNITS_PER_METRE) * 3.6);
+  world.lastShot = { by: player, kmh, elapsed: world.elapsed };
+  world.shotSpots.push({ x: world.ball.x, y: world.ball.y, team: player.team, scored: false });
   sound.kick();
   return true;
 }
@@ -241,6 +269,10 @@ function tryPossession(world) {
       // opponent only intercepts it from very close.
       if (best.team !== b.passTo.team && bestD >= 16) return;
     }
+    // A keeper smothering a live shot is a real save, not just a loose ball.
+    if (best.role === 'GK' && b.shotBy && b.shotBy.team !== best.team) {
+      world.saves[best.team] += 1;
+    }
     b.owner = best;
     b.passTo = null;
     if (b.shotBy && b.shotBy.team !== best.team) b.shotBy = null;
@@ -269,6 +301,9 @@ function trySteal(world, dt) {
 
 function onGoal(world, teamKey) {
   world.score[teamKey] += 1;
+  world.lastGoalElapsed = world.elapsed;
+  const spot = [...world.shotSpots].reverse().find((s) => s.team === teamKey && !s.scored);
+  if (spot) spot.scored = true;
   const scorer = world.ball.shotBy && world.ball.shotBy.team === teamKey ? world.ball.shotBy : world.ball.lastTouch;
   if (scorer && scorer.team === teamKey) {
     scorer.goals += 1;
@@ -356,6 +391,7 @@ export function stepWorld(world, dt, control, decide) {
   if (world.phase !== PHASE.PLAY) return world.events;
 
   world.clock = Math.max(0, world.clock - dt);
+  world.elapsed = MATCH_SECONDS - world.clock;
   const controlled = controlledPlayer(world);
   const moves = decide(world, controlled);
 
